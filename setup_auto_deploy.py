@@ -403,12 +403,16 @@ def target_read(host, path):
 
 def target_write(host, path, text):
     if host:
-        tmp = path + ".tmp"
-        command = "cat > %s && mv %s %s" % (
-            shlex.quote(tmp),
-            shlex.quote(tmp),
-            shlex.quote(path),
-        )
+        # Match the local branch: keep an existing file's mode (the agent .env
+        # is mode 600) and create new files private instead of using the
+        # login shell's umask.
+        tmp = shlex.quote(path + ".tmp")
+        dest = shlex.quote(path)
+        command = (
+            "umask 077 && rm -f %(tmp)s"
+            " && { test ! -e %(dest)s || cp -p %(dest)s %(tmp)s; }"
+            " && cat > %(tmp)s && mv %(tmp)s %(dest)s"
+        ) % {"tmp": tmp, "dest": dest}
         proc = ssh_run(host, command, input_text=text)
         if proc.returncode != 0:
             raise RuntimeError(
